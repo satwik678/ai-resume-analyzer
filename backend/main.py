@@ -1,11 +1,25 @@
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 
 from services.resume_parser import extract_resume_text
 from services.resume_analyzer import analyze_resume
 
+
 app = FastAPI(title="AI Resume Analyzer API")
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 UPLOAD_DIR = Path("uploads")
@@ -30,6 +44,12 @@ def health():
 async def upload_resume(file: UploadFile = File(...)):
     allowed_extensions = {".pdf", ".docx"}
 
+    if not file.filename:
+        raise HTTPException(
+            status_code=400,
+            detail="No file was provided."
+        )
+
     file_extension = Path(file.filename).suffix.lower()
 
     if file_extension not in allowed_extensions:
@@ -47,6 +67,7 @@ async def upload_resume(file: UploadFile = File(...)):
 
     try:
         resume_text = extract_resume_text(str(file_path))
+
     except Exception as error:
         file_path.unlink(missing_ok=True)
 
@@ -65,6 +86,12 @@ async def upload_resume(file: UploadFile = File(...)):
 @app.post("/api/resume/analyze")
 async def analyze_uploaded_resume(file: UploadFile = File(...)):
     allowed_extensions = {".pdf", ".docx"}
+
+    if not file.filename:
+        raise HTTPException(
+            status_code=400,
+            detail="No file was provided."
+        )
 
     file_extension = Path(file.filename).suffix.lower()
 

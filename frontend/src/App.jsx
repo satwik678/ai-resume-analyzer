@@ -1,331 +1,530 @@
-import {
-  ArrowRight,
-  BarChart3,
-  CheckCircle2,
-  FileText,
-  Search,
-  Sparkles,
-  Target,
-  Upload,
-} from "lucide-react";
+import { useState } from "react";
 import "./App.css";
 
+const API_URL = "http://127.0.0.1:8000";
+
 function App() {
+  const [file, setFile] = useState(null);
+  const [analysis, setAnalysis] = useState(null);
+  const [filename, setFilename] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleFileChange = (event) => {
+    const selectedFile = event.target.files[0];
+
+    setError("");
+    setAnalysis(null);
+
+    if (!selectedFile) {
+      setFile(null);
+      return;
+    }
+
+    const allowedTypes = [
+      "application/pdf",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ];
+
+    if (!allowedTypes.includes(selectedFile.type)) {
+      setError("Please upload a PDF or DOCX file.");
+      setFile(null);
+      return;
+    }
+
+    setFile(selectedFile);
+  };
+
+  const analyzeResume = async () => {
+    if (!file) {
+      setError("Please select a PDF or DOCX resume first.");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setAnalysis(null);
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/resume/analyze`,
+        {
+          method: "POST",
+          body: formData,
+        }
+      );
+
+      if (!response.ok) {
+        let message = `Server error: ${response.status}`;
+
+        try {
+          const errorData = await response.json();
+
+          if (errorData.detail) {
+            message = errorData.detail;
+          }
+        } catch {
+          //
+        }
+
+        throw new Error(message);
+      }
+
+      const data = await response.json();
+
+      console.log("Resume Analysis:", data);
+
+      setFilename(data.filename || file.name);
+      setAnalysis(data.analysis);
+    } catch (err) {
+      console.error("Resume analysis error:", err);
+
+      if (err instanceof TypeError) {
+        setError(
+          "Could not reach the FastAPI backend. Make sure it is running on port 8000."
+        );
+      } else {
+        setError(
+          err.message || "Something went wrong while analyzing the resume."
+        );
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const resetAnalysis = () => {
+    setFile(null);
+    setAnalysis(null);
+    setFilename("");
+    setError("");
+
+    const input = document.getElementById("resume-upload");
+
+    if (input) {
+      input.value = "";
+    }
+  };
+
   return (
     <div className="app">
-      <nav className="navbar">
-        <div className="logo">
-          <div className="logo-icon">
-            <FileText size={20} />
-          </div>
+      <header className="navbar">
+        <div className="brand">
+          <div className="brand-icon">R</div>
           <span>ResumeAI</span>
         </div>
 
-        <div className="nav-links">
-          <a href="#features">Features</a>
-          <a href="#how-it-works">How it works</a>
-          <a href="#about">About</a>
+        <div className="nav-status">
+          <span className="status-dot"></span>
+          AI Resume Analyzer
         </div>
+      </header>
 
-        <button className="nav-button">
-          Get Started
-          <ArrowRight size={17} />
-        </button>
-      </nav>
-
-      <main>
-        <section className="hero">
-          <div className="hero-content">
+      {!analysis ? (
+        <main className="hero">
+          <section className="hero-content">
             <div className="badge">
-              <Sparkles size={15} />
-              AI-powered resume intelligence
+              <span>✦</span>
+              Intelligent Resume Analysis
             </div>
 
             <h1>
-              Turn your resume into your
-              <span> career advantage.</span>
+              Build a resume that gets
+              <span> noticed.</span>
             </h1>
 
             <p className="hero-description">
-              Analyze your resume with AI, discover skill gaps, improve your
-              ATS score, and find out how well you match your dream job.
+              Upload your resume and get an instant ATS-style analysis,
+              technical skill detection, strengths, improvements, and
+              actionable recommendations.
             </p>
 
-            <div className="hero-actions">
-              <button className="primary-button">
-                Analyze My Resume
-                <ArrowRight size={18} />
-              </button>
+            <div className="upload-card">
+              <div className="upload-icon">↑</div>
 
-              <button className="secondary-button">
-                See how it works
-              </button>
+              <h2>Upload your resume</h2>
+
+              <p>
+                Supported formats: PDF and DOCX
+              </p>
+
+              <label
+                htmlFor="resume-upload"
+                className="file-button"
+              >
+                Choose Resume
+              </label>
+
+              <input
+                id="resume-upload"
+                type="file"
+                accept=".pdf,.docx"
+                onChange={handleFileChange}
+                hidden
+              />
+
+              {file && (
+                <div className="selected-file">
+                  <div className="file-info">
+                    <div className="file-icon">📄</div>
+
+                    <div>
+                      <strong>{file.name}</strong>
+                      <span>
+                        {(file.size / 1024 / 1024).toFixed(2)} MB
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
+                    className="remove-file"
+                    onClick={() => {
+                      setFile(null);
+                      document.getElementById("resume-upload").value = "";
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
+
+              {file && (
+                <button
+                  className="analyze-button"
+                  onClick={analyzeResume}
+                  disabled={loading}
+                >
+                  {loading ? (
+                    <>
+                      <span className="spinner"></span>
+                      Analyzing Resume...
+                    </>
+                  ) : (
+                    <>
+                      Analyze Resume
+                      <span>→</span>
+                    </>
+                  )}
+                </button>
+              )}
+
+              {error && (
+                <div className="error-message">
+                  <span>!</span>
+                  {error}
+                </div>
+              )}
             </div>
 
-            <div className="trust-row">
+            <div className="feature-row">
               <div>
-                <CheckCircle2 size={17} />
-                Free to analyze
+                <strong>ATS Analysis</strong>
+                <span>Resume structure & scoring</span>
               </div>
+
               <div>
-                <CheckCircle2 size={17} />
-                AI-powered insights
+                <strong>Skill Detection</strong>
+                <span>Technical skills extraction</span>
               </div>
+
               <div>
-                <CheckCircle2 size={17} />
-                Instant results
+                <strong>Actionable Insights</strong>
+                <span>Personalized improvements</span>
               </div>
             </div>
+          </section>
+        </main>
+      ) : (
+        <main className="dashboard">
+          <div className="dashboard-header">
+            <div>
+              <div className="badge">
+                <span>✦</span>
+                Resume Analysis Complete
+              </div>
+
+              <h1>Resume Analysis</h1>
+
+              <p>
+                Detailed insights extracted from{" "}
+                <strong>{filename}</strong>
+              </p>
+            </div>
+
+            <button
+              className="new-analysis-button"
+              onClick={resetAnalysis}
+            >
+              + New Analysis
+            </button>
           </div>
 
-          <div className="hero-visual">
-            <div className="dashboard-card">
-              <div className="card-header">
+          <section className="profile-card">
+            <div className="profile-avatar">
+              {analysis.name
+                ? analysis.name.charAt(0).toUpperCase()
+                : "R"}
+            </div>
+
+            <div className="profile-info">
+              <h2>{analysis.name || "Candidate"}</h2>
+
+              <div className="contact-info">
+                {analysis.email && (
+                  <span>✉ {analysis.email}</span>
+                )}
+
+                {analysis.phone && (
+                  <span>☎ {analysis.phone}</span>
+                )}
+              </div>
+            </div>
+
+            <div className="resume-file">
+              <span>📄</span>
+              {filename}
+            </div>
+          </section>
+
+          <section className="score-grid">
+            <div className="score-card main-score">
+              <div
+                className="score-circle"
+                style={{
+                  "--score": `${analysis.ats_score || 0}%`,
+                }}
+              >
+                <div className="score-inner">
+                  <strong>{analysis.ats_score || 0}</strong>
+                  <span>/ 100</span>
+                </div>
+              </div>
+
+              <div className="score-content">
+                <span className="card-label">
+                  ATS SCORE
+                </span>
+
+                <h3>
+                  {analysis.ats_score >= 80
+                    ? "Excellent Resume"
+                    : analysis.ats_score >= 60
+                    ? "Good Resume"
+                    : "Needs Improvement"}
+                </h3>
+
+                <p>
+                  Your resume structure and content have been
+                  evaluated for ATS compatibility.
+                </p>
+              </div>
+            </div>
+
+            <div className="metric-card">
+              <div className="metric-icon">⚡</div>
+
+              <span className="card-label">
+                SKILLS DETECTED
+              </span>
+
+              <strong>
+                {analysis.skills?.length || 0}
+              </strong>
+
+              <p>
+                Technical skills identified
+              </p>
+            </div>
+
+            <div className="metric-card">
+              <div className="metric-icon">✓</div>
+
+              <span className="card-label">
+                SECTIONS FOUND
+              </span>
+
+              <strong>
+                {analysis.sections?.length || 0}
+              </strong>
+
+              <p>
+                Resume sections detected
+              </p>
+            </div>
+          </section>
+
+          <section className="dashboard-grid">
+            <div className="dashboard-card skills-card">
+              <div className="section-heading">
+                <div className="section-icon">⌘</div>
+
                 <div>
-                  <span className="small-label">RESUME ANALYSIS</span>
-                  <h3>Software Engineer Resume</h3>
-                </div>
-
-                <div className="status-dot"></div>
-              </div>
-
-              <div className="score-section">
-                <div className="score-circle">
-                  <strong>87</strong>
-                  <span>/100</span>
-                </div>
-
-                <div className="score-info">
-                  <span className="score-label">Excellent resume</span>
-                  <p>Your resume is highly competitive.</p>
+                  <h2>Technical Skills</h2>
+                  <p>Skills detected in your resume</p>
                 </div>
               </div>
 
-              <div className="analysis-grid">
-                <div className="analysis-item">
-                  <div className="analysis-icon">
-                    <BarChart3 size={18} />
-                  </div>
-
-                  <div>
-                    <span>ATS Score</span>
-                    <strong>92%</strong>
-                  </div>
-                </div>
-
-                <div className="analysis-item">
-                  <div className="analysis-icon">
-                    <Target size={18} />
-                  </div>
-
-                  <div>
-                    <span>Job Match</span>
-                    <strong>84%</strong>
-                  </div>
-                </div>
-              </div>
-
-              <div className="skills-section">
-                <div className="section-title">
-                  <span>Detected skills</span>
-                  <span className="skill-count">12 skills</span>
-                </div>
-
-                <div className="skills">
-                  <span>Python</span>
-                  <span>React</span>
-                  <span>FastAPI</span>
-                  <span>SQL</span>
-                  <span>Git</span>
-                  <span>+7</span>
-                </div>
+              <div className="tags">
+                {analysis.skills?.map((skill) => (
+                  <span
+                    className="skill-tag"
+                    key={skill}
+                  >
+                    {skill}
+                  </span>
+                ))}
               </div>
             </div>
 
-            <div className="floating-card match-card">
-              <div className="floating-icon">
-                <Target size={18} />
+            <div className="dashboard-card sections-card">
+              <div className="section-heading">
+                <div className="section-icon">☷</div>
+
+                <div>
+                  <h2>Resume Sections</h2>
+                  <p>Detected sections</p>
+                </div>
+              </div>
+
+              <div className="section-list">
+                {analysis.sections?.map((section) => (
+                  <div
+                    className="section-item"
+                    key={section}
+                  >
+                    <span>✓</span>
+                    {section}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="dashboard-card strengths-card">
+              <div className="section-heading">
+                <div className="section-icon success">
+                  ✓
+                </div>
+
+                <div>
+                  <h2>Strengths</h2>
+                  <p>What your resume does well</p>
+                </div>
+              </div>
+
+              <div className="insight-list">
+                {analysis.strengths?.length ? (
+                  analysis.strengths.map((item, index) => (
+                    <div
+                      className="insight-item positive"
+                      key={index}
+                    >
+                      <span>✓</span>
+                      <p>{item}</p>
+                    </div>
+                  ))
+                ) : (
+                  <p className="empty-message">
+                    No major strengths detected.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="dashboard-card improvements-card">
+              <div className="section-heading">
+                <div className="section-icon warning">
+                  !
+                </div>
+
+                <div>
+                  <h2>Areas to Improve</h2>
+                  <p>Suggestions for your resume</p>
+                </div>
+              </div>
+
+              <div className="insight-list">
+                {analysis.improvements?.length ? (
+                  analysis.improvements.map(
+                    (item, index) => (
+                      <div
+                        className="insight-item warning-item"
+                        key={index}
+                      >
+                        <span>!</span>
+                        <p>{item}</p>
+                      </div>
+                    )
+                  )
+                ) : (
+                  <div className="no-improvements">
+                    <span>✓</span>
+                    <p>
+                      No major issues were detected in
+                      your resume.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+
+          <section className="recommendations-card">
+            <div className="recommendations-header">
+              <div className="recommendation-icon">
+                ✦
               </div>
 
               <div>
-                <span>Job Match</span>
-                <strong>84%</strong>
+                <h2>AI Recommendations</h2>
+                <p>
+                  Practical suggestions to strengthen your
+                  resume
+                </p>
               </div>
             </div>
 
-            <div className="floating-card ai-card">
-              <div className="floating-icon">
-                <Sparkles size={18} />
-              </div>
+            <div className="recommendation-list">
+              {analysis.recommendations?.map(
+                (recommendation, index) => (
+                  <div
+                    className="recommendation-item"
+                    key={index}
+                  >
+                    <div className="recommendation-number">
+                      {String(index + 1).padStart(2, "0")}
+                    </div>
 
-              <div>
-                <span>AI Insight</span>
-                <strong>3 improvements</strong>
-              </div>
+                    <p>{recommendation}</p>
+                  </div>
+                )
+              )}
             </div>
-          </div>
-        </section>
+          </section>
 
-        <section className="stats">
-          <div>
-            <strong>100+</strong>
-            <span>Resume signals analyzed</span>
-          </div>
-
-          <div>
-            <strong>20+</strong>
-            <span>Skills detected automatically</span>
-          </div>
-
-          <div>
-            <strong>ATS</strong>
-            <span>Compatibility analysis</span>
-          </div>
-
-          <div>
-            <strong>AI</strong>
-            <span>Personalized recommendations</span>
-          </div>
-        </section>
-
-        <section className="features" id="features">
-          <div className="section-heading">
-            <span className="eyebrow">POWERFUL FEATURES</span>
-
-            <h2>Everything you need to build a stronger resume.</h2>
-
+          <div className="dashboard-footer">
             <p>
-              Go beyond a simple resume checker. Get actionable insights that
-              help you understand and improve your profile.
+              ResumeAI analyzes resume structure, skills,
+              and content patterns to provide ATS-style
+              insights.
             </p>
+
+            <button
+              className="new-analysis-button"
+              onClick={resetAnalysis}
+            >
+              Analyze Another Resume →
+            </button>
           </div>
+        </main>
+      )}
 
-          <div className="feature-grid">
-            <FeatureCard
-              icon={<BarChart3 />}
-              title="Resume Score"
-              description="Get a comprehensive score based on structure, skills, experience, and ATS compatibility."
-            />
-
-            <FeatureCard
-              icon={<Search />}
-              title="AI Analysis"
-              description="Understand how an intelligent system interprets your resume and identifies strengths."
-            />
-
-            <FeatureCard
-              icon={<Target />}
-              title="Job Matching"
-              description="Compare your resume against a job description and discover your match percentage."
-            />
-
-            <FeatureCard
-              icon={<Sparkles />}
-              title="AI Suggestions"
-              description="Receive practical recommendations to make your resume clearer, stronger, and more relevant."
-            />
-
-            <FeatureCard
-              icon={<Upload />}
-              title="Easy Upload"
-              description="Upload your resume and let the analyzer extract important information automatically."
-            />
-
-            <FeatureCard
-              icon={<CheckCircle2 />}
-              title="Skill Gap Analysis"
-              description="Identify missing skills and understand what you can improve for your target role."
-            />
-          </div>
-        </section>
-
-        <section className="how-it-works" id="how-it-works">
-          <div className="section-heading">
-            <span className="eyebrow">HOW IT WORKS</span>
-
-            <h2>From resume to insights in three steps.</h2>
-          </div>
-
-          <div className="steps">
-            <Step
-              number="01"
-              title="Upload your resume"
-              description="Upload your PDF or DOCX resume securely through the analyzer."
-            />
-
-            <Step
-              number="02"
-              title="AI analyzes your profile"
-              description="Our backend extracts your skills, experience, projects, and other resume signals."
-            />
-
-            <Step
-              number="03"
-              title="Get actionable insights"
-              description="Review your score, job match, skill gaps, and personalized recommendations."
-            />
-          </div>
-        </section>
-
-        <section className="cta" id="about">
-          <div>
-            <span className="eyebrow">READY TO IMPROVE?</span>
-
-            <h2>Give your resume an unfair advantage.</h2>
-
-            <p>
-              Upload your resume and discover what recruiters and ATS systems
-              may see.
-            </p>
-          </div>
-
-          <button className="primary-button">
-            Analyze My Resume
-            <ArrowRight size={18} />
-          </button>
-        </section>
-      </main>
-
-      <footer>
-        <div className="logo">
-          <div className="logo-icon">
-            <FileText size={18} />
-          </div>
-
-          <span>ResumeAI</span>
-        </div>
-
-        <p>AI-powered resume intelligence for modern job seekers.</p>
-
-        <span>© 2026 ResumeAI</span>
+      <footer className="footer">
+        <span>ResumeAI</span>
+        <span>AI-powered resume insights</span>
       </footer>
-    </div>
-  );
-}
-
-function FeatureCard({ icon, title, description }) {
-  return (
-    <div className="feature-card">
-      <div className="feature-icon">{icon}</div>
-
-      <h3>{title}</h3>
-
-      <p>{description}</p>
-
-      <ArrowRight className="feature-arrow" size={18} />
-    </div>
-  );
-}
-
-function Step({ number, title, description }) {
-  return (
-    <div className="step">
-      <span className="step-number">{number}</span>
-
-      <div>
-        <h3>{title}</h3>
-        <p>{description}</p>
-      </div>
     </div>
   );
 }
